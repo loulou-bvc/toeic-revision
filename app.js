@@ -172,11 +172,11 @@ function learnTasks(keys){
 let sess=null;
 function startSession(tasks,title){
   if(!tasks.length){toast("Rien à réviser ici pour l'instant.");return}
-  sess={tasks,i:0,title,ok:0,ko:0,run:0,missed:new Set(),retry:new Set(),lastT:Date.now(),answered:false,start:Date.now()};
+  sess={tasks,i:0,title,res:[],ok:0,ko:0,run:0,missed:new Set(),retry:new Set(),lastT:Date.now(),answered:false,start:Date.now()};
   $('#sess').classList.add('on');document.body.classList.add('lock');renderTask();
 }
 function endSession(){sess=null;$('#sess').classList.remove('on');document.body.classList.remove('lock');try{speechSynthesis.cancel()}catch(e){}render()}
-function sessHead(){const n=sess.tasks.length,i=Math.min(sess.i,n);return `<div class="sbar"><button class="x" data-act="quit" aria-label="Quitter la session"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg></button><div class="pw"><div class="t">${esc(sess.title)}</div><div class="prog" role="progressbar" aria-valuemin="0" aria-valuemax="${n}" aria-valuenow="${i}"><i style="width:${(i/n*100).toFixed(1)}%"></i></div></div><div class="n"><b>${i}</b>/${n}${sess.run>=3?`<span class="run">série ${sess.run}</span>`:''}</div></div>`}
+function sessHead(){const n=sess.tasks.length,i=Math.min(sess.i,n);return `<div class="sbar"><button class="x" data-act="quit" aria-label="Quitter la session"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg></button><div class="pw"><div class="t">${esc(sess.title)}</div><div class="line${n>30?' dense':''}" role="progressbar" aria-valuemin="0" aria-valuemax="${n}" aria-valuenow="${i}">${sess.tasks.map((_,j)=>`<i class="${j===i?'cur':sess.res[j]||''}"></i>`).join('')}</div></div><div class="n"><b>${i}</b>/${n}${sess.run>=3?`<span class="run">série ${sess.run}</span>`:''}</div></div>`}
 const KINDS={mef:'Anglais → français',mfe:'Français → anglais',tfe:'Écris en anglais',cm:'Phrase à trous',ct:'Phrase à trous : écris le mot',ffe:'Flashcard',fef:'Flashcard',vp:'Prétérit',vpp:'Participe passé',vtype:'Les 3 formes',vflash:'Verbe : flashcard',fam:'Famille de mots, style TOEIC'};
 function optsVocab(it,field){
   const same=byTheme[it.theme].filter(k=>k!==it.k).map(k=>ITEMS[k]);
@@ -270,13 +270,14 @@ function answer(res,extra){
     const pos=Math.min(sess.tasks.length,sess.i+4);sess.tasks.splice(pos,0,{k:t.k,m:easier});
     sess.retry=new Set([...sess.retry].map(x=>x>=pos?x+1:x));sess.retry.add(pos);
   }else{sess.ok++;sess.run++}
+  sess.res[sess.i]=res==='near'?'ok':res;paintLine();
   showFb(res,it,extra);
   if(S.settings.audio&&(it.kind==='v'||it.kind==='i'))speak(it.kind==='i'?[it.inf,main(it.p),main(it.pp)].join(', '):enMain(it.en));
 }
 function showFb(res,it,extra){
   const v={ok:'Juste',near:'Juste, attention à l’orthographe',ko:'Pas encore',mid:'Noté, il reviendra demain'}[res];
   let a='',more='';
-  if(it.kind==='v'){a=esc(it.en)+' <span class="muted" style="font-family:Inter;font-size:16px;font-weight:400">: '+esc(it.fr)+'</span>';more=`<div class="sent" style="font-size:16px">${hl(it.ex)}</div>${it.note?`<div class="nt">${esc(it.note)}</div>`:''}`}
+  if(it.kind==='v'){a=esc(it.en)+' <span class="muted" style="font-family:inherit;font-size:16px;font-weight:400">: '+esc(it.fr)+'</span>';more=`<div class="sent" style="font-size:16px">${hl(it.ex)}</div>${it.note?`<div class="nt">${esc(it.note)}</div>`:''}`}
   else if(it.kind==='i'){a=`${esc(it.inf)}, ${esc(main(it.p))}, ${esc(main(it.pp))}`;const f=famById[it.fam];more=`<div>${esc(f.name)} : ${esc(f.rule)}</div>${it.note?`<div class="nt">${esc(it.note)}</div>`:''}`}
   else if(it.kind==='g'){const ans=it.o[it.a];a=esc(ans);const cell=it.c?TN.cells[it.c]:null;more=`<div class="sent" style="font-size:16px">${esc(it.s).replace('___','<mark>'+esc(ans)+'</mark>')}</div><div><b>${esc(gname(it))}</b>${cell?' : '+esc(cell.f):''}</div><div>Indice : « ${esc(it.i)} »</div><div>${esc(it.e)}</div>`}
   else{a=esc(it.o[it.a]);more=`<div>${esc(it.e)}</div>`}
@@ -318,11 +319,12 @@ function reveal(){
 }
 function gradeFlash(g){
   if(sess.answered||!sess.revealed)return;sess.answered=true;sess.revealed=false;const t=sess.tasks[sess.i];
-  grade(t.k,g,sess.retry.has(sess.i));
+  grade(t.k,g,sess.retry.has(sess.i));sess.res[sess.i]=g;
   if(g==='ko'){sess.ko++;sess.missed.add(t.k);const pos=Math.min(sess.tasks.length,sess.i+4);sess.tasks.splice(pos,0,{k:t.k,m:t.m});sess.retry=new Set([...sess.retry].map(x=>x>=pos?x+1:x));sess.retry.add(pos)}else sess.ok++;
   next();
 }
 function next(){sess.i++;renderTask()}
+function paintLine(){const l=document.querySelector('#sess .line');if(!l)return;const n=sess.tasks.length;l.className='line'+(n>30?' dense':'');l.innerHTML=sess.tasks.map((_,j)=>`<i class="${sess.res[j]||(j===sess.i?'cur':'')}"></i>`).join('')}
 function renderEnd(){
   const n=sess.ok+sess.ko,pct=n?Math.round(sess.ok/n*100):0,min=Math.max(1,Math.round((Date.now()-sess.start)/60000));
   const missed=[...sess.missed];
@@ -346,6 +348,8 @@ function render(){
   else if(route==='carnet')v.innerHTML=vNotes();
   else v.innerHTML=vHome();
 }
+const PRESETS=[['transport','5 min transport','15 cartes, sans clavier','5','y'],['verbs','Verbes : 3 formes','Prétérit et participe','V',''],['cloze','Phrases à trous','Le mot juste en contexte','_','g'],['fam','Familles de mots','agree, agreed, agreement…','F',''],['method','Les temps : méthode','Époque, aspect, forme','?','y'],['tenses','Les temps : QCM','type TOEIC','T','g'],['weak','Points faibles','Ce que tu rates le plus','!','r']];
+const presetBtns=()=>PRESETS.map(([p,b,d,ic,c])=>`<button class="preset" data-act="preset" data-p="${p}"><i class="${c}" aria-hidden="true">${ic}</i><div><b>${b}</b><span>${p==='fam'?FQ.length+' questions : '+d:p==='tenses'?GKEYS.length+' phrases '+d:d}</span></div></button>`).join('');
 function vHome(){
   const due=dueKeys().length,fresh=nextNew(6,4).length,daily=buildDaily().length;
   const all=[...ORDER,...VERBKEYS,...GKEYS];const c=themeCounts(all);
@@ -354,22 +358,23 @@ function vHome(){
   const mx=Math.max(10,...days.map(x=>x[1]));
   const blocks=[...T.map(t=>({href:'#theme-'+t.id,name:t.name,keys:byTheme[t.id]})),{href:'#verbes',name:'Verbes irréguliers',keys:VERBKEYS},{href:'#grammaire',name:'Grammaire : les temps',keys:GKEYS}];
   const wk=weakKeys().slice(0,5);
+  const st=streak(),dl=new Date().toLocaleDateString('fr-FR',{weekday:'long',day:'numeric',month:'long'});
   return `<div class="hero">
-  <section class="panel today">
-    <h1>Session du jour</h1>
-    <p class="muted" style="margin:0">Révisions dues + quelques nouveautés. Tu peux t'arrêter quand tu veux : chaque réponse est enregistrée.</p>
-    <div class="counts"><div><b>${due}</b>à revoir</div><div><b>${fresh}</b>nouveaux</div><div><b>≈ ${Math.max(1,Math.round(daily*.25))} min</b>${daily} cartes</div></div>
-    <button class="btn pri" style="width:100%;min-height:52px;font-size:17px" data-act="daily">${daily?'Commencer':'Tout est à jour'}</button>
-    <label class="toggle" style="margin-top:8px"><input type="checkbox" data-set="noKb" ${S.settings.noKb?'checked':''}> Sans clavier (transports) : que des choix et des flashcards</label>
-    <label class="toggle"><input type="checkbox" data-set="audio" ${S.settings.audio?'checked':''}> Prononciation automatique</label><label class="toggle"><input type="checkbox" data-set="autoNext" ${S.settings.autoNext!==false?'checked':''}> Passer à la suite quand c'est juste</label>
-    <div class="quick">
-      <button class="btn" data-act="preset" data-p="transport">5 min transport</button>
-      <button class="btn" data-act="preset" data-p="verbs">Verbes : 3 formes</button>
-      <button class="btn" data-act="preset" data-p="cloze">Phrases à trous</button>
-      <button class="btn" data-act="preset" data-p="fam">Familles de mots</button>
-      <button class="btn" data-act="preset" data-p="method">Les temps : méthode</button>
-      <button class="btn" data-act="preset" data-p="tenses">Les temps : QCM TOEIC</button>
+  <section class="today">
+    <div class="ticket">
+      <div class="tk-top"><span>${dl}</span>${st?`<span class="tk-streak">${st} jour${st>1?'s':''} d'affilée</span>`:''}</div>
+      <h1>Session du jour</h1>
+      <div class="tk-row"><div><b>${due}</b><span>à revoir</span></div><div><b>${fresh}</b><span>nouveaux</span></div><div><b>${daily}</b><span>cartes</span></div></div>
+      <div class="tk-cut"></div>
+      <button class="go" data-act="daily" ${daily?'':'disabled'}>${daily?`Commencer, environ ${Math.max(1,Math.round(daily*.25))} min <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg>`:'Tout est à jour'}</button>
     </div>
+    <div class="rail-h"><h2>Sessions rapides</h2></div>
+    <div class="rail">${presetBtns()}</div>
+    <details class="settings"><summary>Réglages des sessions</summary>
+      <label class="toggle">Sans clavier (transports)<input type="checkbox" data-set="noKb" ${S.settings.noKb?'checked':''}></label>
+      <label class="toggle">Prononciation automatique<input type="checkbox" data-set="audio" ${S.settings.audio?'checked':''}></label>
+      <label class="toggle">Suivant automatique quand c'est juste<input type="checkbox" data-set="autoNext" ${S.settings.autoNext!==false?'checked':''}></label>
+    </details>
   </section>
   <section class="panel">
     <div class="head" style="margin-bottom:12px"><h2 style="font-size:24px">Ta carte de progression</h2><span class="muted" style="font-size:14px">${c[4]} acquis sur ${all.length}</span></div>
@@ -468,14 +473,7 @@ function vPractice(){
   const dr=[['mix','Mélange'],['fe','Français → anglais'],['ef','Anglais → français']];
   const chip=(grp,v,l)=>`<button class="chip" data-act="pset" data-g="${grp}" data-v="${v}" aria-pressed="${String(P[grp])===String(v)}">${esc(l)}</button>`;
   return `<div class="head"><h1>Pratiquer</h1><span class="muted">Le mode Auto adapte l'exercice à ton niveau sur chaque mot : QCM d'abord, puis phrases à trous, puis écriture.</span></div>
-  <div class="presets">
-    <button class="preset" data-act="preset" data-p="transport"><b>5 min transport</b><span>15 cartes sans clavier, priorité à ce qui est dû</span></button>
-    <button class="preset" data-act="preset" data-p="verbs"><b>Verbes : 3 formes</b><span>20 verbes, prétérit et participe à écrire</span></button>
-    <button class="preset" data-act="preset" data-p="cloze"><b>Phrases à trous</b><span>Le mot juste en contexte, comme à l'exam</span></button>
-    <button class="preset" data-act="preset" data-p="fam"><b>Familles de mots</b><span>${FQ.length} questions TOEIC : agree, agreed, agreement…</span></button>
-    <button class="preset" data-act="preset" data-p="method"><b>Les temps : méthode</b><span>Époque, aspect, forme : le raisonnement pas à pas</span></button>
-    <button class="preset" data-act="preset" data-p="tenses"><b>Les temps : QCM TOEIC</b><span>${GKEYS.length} phrases, présent, passé, futur</span></button>
-    <button class="preset" data-act="preset" data-p="weak"><b>Points faibles</b><span>Les mots que tu rates le plus</span></button>
+  <div class="presets">${presetBtns()}
   </div>
   <section class="panel form sec">
     <h2 style="font-size:22px">Séance sur mesure</h2>
@@ -483,7 +481,7 @@ function vPractice(){
     <div><h3>Comment</h3><div class="chips">${md.map(([v,l])=>chip('mode',v,l)).join('')}</div></div>
     <div><h3>Sens</h3><div class="chips">${dr.map(([v,l])=>chip('dir',v,l)).join('')}</div></div>
     <div><h3>Nombre de cartes</h3><div class="chips">${[10,20,40].map(n=>chip('count',n,String(n))).join('')}</div></div>
-    <div><label class="toggle"><input type="checkbox" data-set="noKb" ${S.settings.noKb?'checked':''}> Sans clavier (remplace l'écriture par des choix)</label><label class="toggle"><input type="checkbox" data-set="audio" ${S.settings.audio?'checked':''}> Prononciation automatique</label><label class="toggle"><input type="checkbox" data-set="autoNext" ${S.settings.autoNext!==false?'checked':''}> Passer à la suite quand c'est juste</label></div>
+    <div><label class="toggle">Sans clavier (des choix au lieu d'écrire)<input type="checkbox" data-set="noKb" ${S.settings.noKb?'checked':''}></label><label class="toggle">Prononciation automatique<input type="checkbox" data-set="audio" ${S.settings.audio?'checked':''}></label><label class="toggle">Suivant automatique quand c'est juste<input type="checkbox" data-set="autoNext" ${S.settings.autoNext!==false?'checked':''}></label></div>
     <div><button class="btn pri" data-act="pstart" style="min-width:200px">Lancer</button></div>
   </section>`;
 }
@@ -581,7 +579,7 @@ document.addEventListener('click',e=>{
   else if(a==='reveal')reveal();
   else if(a==='g')gradeFlash(b.dataset.g);
   else if(a==='hint'){const h=$('#hint');if(h)h.hidden=false}
-  else if(a==='override'){const t=sess.tasks[sess.i-0];const r=S.items[t.k];if(r){r.ko=Math.max(0,r.ko-1);r.ok++;r.last=1;r.b=Math.max(2,r.b);r.d=dayNum()+INT[r.b];r.t=Date.now();const d=S.days[dayKey()];if(d)d.ok++;touch()}sess.ko--;sess.ok++;sess.missed.delete(t.k);const idx=sess.tasks.findIndex((x,i)=>i>sess.i&&x.k===t.k&&sess.retry.has(i));if(idx>0){sess.tasks.splice(idx,1);sess.retry=new Set([...sess.retry].filter(x=>x!==idx).map(x=>x>idx?x-1:x))}next()}
+  else if(a==='override'){const t=sess.tasks[sess.i-0];const r=S.items[t.k];if(r){r.ko=Math.max(0,r.ko-1);r.ok++;r.last=1;r.b=Math.max(2,r.b);r.d=dayNum()+INT[r.b];r.t=Date.now();const d=S.days[dayKey()];if(d)d.ok++;touch()}sess.ko--;sess.ok++;sess.missed.delete(t.k);sess.res[sess.i]="ok";const idx=sess.tasks.findIndex((x,i)=>i>sess.i&&x.k===t.k&&sess.retry.has(i));if(idx>0){sess.tasks.splice(idx,1);sess.retry=new Set([...sess.retry].filter(x=>x!==idx).map(x=>x>idx?x-1:x))}next()}
   else if(a==='redo'){const m=sess.lastMissed||[];endSession();startSession(practiceTasks(m,'auto','mix',m.length),'Mes erreurs')}
   else if(a==='note')openNote(b.dataset.k);
   else if(a==='why')openWhy(b.dataset.k);
